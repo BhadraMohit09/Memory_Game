@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memory Flip Game</title>
+    
+    <Link rel="icon" href="./assets/logo.png" />
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Custom styles for the 3D card flip effect */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f2f5; /* Light gray background */
+        }
+        
+        .perspective {
+            perspective: 1000px;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+        }
+
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            -webkit-backface-visibility: hidden; /* Safari */
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 0.75rem; /* 12px */
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+        }
+        
+        .card.matched {
+            cursor: default;
+        }
+
+        .card.matched .card-inner {
+            /* Keep it flipped and remove opacity change */
+            transform: rotateY(180deg);
+        }
+
+        .card.matched .card-back {
+            /* Visual cue for matched cards */
+            background-color: #dcfce7; /* Tailwind green-100 */
+            box-shadow: inset 0 0 0 3px #22c55e; /* Tailwind green-500 */
+        }
+
+        /* Loading Spinner Animation */
+        .spinner {
+            border: 4px solid rgba(0, 0, 0, 0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #4f46e5;
+            animation: spin 1s ease infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Style for active category button */
+        .category-btn.active {
+            background-color: #4f46e5; /* indigo-600 */
+            color: white;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="fixed inset-0 bg-white flex flex-col items-center justify-center z-50">
+        <div class="spinner"></div>
+        <p class="mt-4 text-lg text-gray-600">Getting the cards ready...</p>
+    </div>
+
+    <!-- Main Game Container -->
+    <div id="game-container" class="hidden w-full max-w-2xl mx-auto p-3 sm:p-6">
+        <div class="bg-white rounded-2xl shadow-xl p-4 sm:p-6 text-center">
+            
+            <!-- Header -->
+            <div class="mb-4 sm:mb-6">
+                <h1 class="text-3xl sm:text-4xl font-bold text-gray-800">Memory Flip</h1>
+                <p class="text-gray-500 mt-1 text-sm sm:text-base">Select a category to start!</p>
+            </div>
+
+            <!-- Category Selection -->
+            <div id="category-selection" class="flex flex-wrap justify-center gap-2 sm:gap-3 mb-4 sm:mb-6">
+                <button class="category-btn active font-semibold py-2 px-3 sm:px-4 text-sm sm:text-base rounded-lg bg-gray-200 hover:bg-gray-300 transition-colors" data-category="animals">Animals</button>
+                <button class="category-btn font-semibold py-2 px-3 sm:px-4 text-sm sm:text-base rounded-lg bg-gray-200 hover:bg-gray-300 transition-colors" data-category="cards">Cards</button>
+                <button class="category-btn font-semibold py-2 px-3 sm:px-4 text-sm sm:text-base rounded-lg bg-gray-200 hover:bg-gray-300 transition-colors" data-category="flags">Flags</button>
+                <button class="category-btn font-semibold py-2 px-3 sm:px-4 text-sm sm:text-base rounded-lg bg-gray-200 hover:bg-gray-300 transition-colors" data-category="symbols">Symbols</button>
+            </div>
+            
+            <!-- Game Area (Stats and Board) -->
+            <div id="game-area">
+                <!-- Stats and Controls -->
+                <div class="flex flex-wrap justify-center items-center gap-3 sm:gap-4 mb-4 sm:mb-6">
+                    <div class="flex items-center space-x-2 sm:space-x-4">
+                        <div class="bg-indigo-100 text-indigo-700 font-semibold px-3 sm:px-4 py-2 text-sm sm:text-base rounded-lg">
+                            Time: <span id="timer">00:00</span>
+                        </div>
+                        <div class="bg-green-100 text-green-700 font-semibold px-3 sm:px-4 py-2 text-sm sm:text-base rounded-lg">
+                            Moves: <span id="moves-counter">0</span>
+                        </div>
+                    </div>
+                    <button id="restart-btn" class="bg-indigo-600 text-white font-bold py-2 px-4 sm:px-5 text-sm sm:text-base rounded-lg hover:bg-indigo-700 transition-colors shadow-md">
+                        Restart
+                    </button>
+                </div>
+
+                <!-- Game Board -->
+                <div id="game-board" class="grid grid-cols-4 gap-2 sm:gap-4">
+                    <!-- Cards will be dynamically inserted here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Win Modal -->
+    <div id="win-modal" class="hidden fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-40">
+        <div class="bg-white rounded-2xl shadow-xl text-center p-6 sm:p-8 max-w-sm w-full transform transition-all scale-95 opacity-0" id="win-modal-content">
+            <h2 class="text-3xl sm:text-4xl font-bold text-green-500 mb-2">🎉 You Won! 🎉</h2>
+            <p class="text-gray-600 mb-6 text-sm sm:text-base">Excellent memory! Here are your stats:</p>
+            <div class="space-y-3 text-left bg-gray-50 p-4 rounded-lg">
+                <p class="text-base sm:text-lg"><strong>Final Time:</strong> <span id="final-time" class="font-semibold text-indigo-600"></span></p>
+                <p class="text-base sm:text-lg"><strong>Total Moves:</strong> <span id="final-moves" class="font-semibold text-indigo-600"></span></p>
+            </div>
+            <button id="play-again-btn" class="mt-6 sm:mt-8 w-full bg-green-500 text-white font-bold py-3 px-5 rounded-lg hover:bg-green-600 transition-colors shadow-lg text-sm sm:text-base">
+                Play Again
+            </button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- DOM Elements ---
+            const gameBoard = document.getElementById('game-board');
+            const movesCounter = document.getElementById('moves-counter');
+            const timerDisplay = document.getElementById('timer');
+            const restartBtn = document.getElementById('restart-btn');
+            const playAgainBtn = document.getElementById('play-again-btn');
+            const winModal = document.getElementById('win-modal');
+            const winModalContent = document.getElementById('win-modal-content');
+            const finalTime = document.getElementById('final-time');
+            const finalMoves = document.getElementById('final-moves');
+            const loadingScreen = document.getElementById('loading-screen');
+            const gameContainer = document.getElementById('game-container');
+            const categorySelection = document.getElementById('category-selection');
+
+            // --- Game State Variables ---
+            let flippedCards = [];
+            let matchedPairs = 0;
+            let moves = 0;
+            let timerInterval = null;
+            let seconds = 0;
+            let lockBoard = false;
+            let gameStarted = false;
+            let currentCategory = 'animals'; // Default category
+            let totalPairs = 0;
+
+            // --- Card Decks ---
+            const categories = {
+                animals: ['🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼'],
+                cards: ['♦️', '♣️', '♥️', '♠️', '🃏', '👑', '🅰️', '🔟'],
+                flags: ['🇺🇸', '🇨🇦', '🇬🇧', '🇫🇷', '🇩🇪', '🇯🇵', '🇮🇳', '🇧🇷'],
+                symbols: ['☮️', '☯️', '⚛️', '☣️', '⚓️', '⚙️', '⚡️', '☀️']
+            };
+
+            // --- Functions ---
+
+            // Shuffle an array (Fisher-Yates shuffle)
+            const shuffle = (array) => {
+                for (let i = array.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [array[i], array[j]] = [array[j], array[i]];
+                }
+                return array;
+            };
+
+            // Start Timer
+            const startTimer = () => {
+                if (gameStarted) return;
+                gameStarted = true;
+                timerInterval = setInterval(() => {
+                    seconds++;
+                    const min = String(Math.floor(seconds / 60)).padStart(2, '0');
+                    const sec = String(seconds % 60).padStart(2, '0');
+                    timerDisplay.textContent = `${min}:${sec}`;
+                }, 1000);
+            };
+
+            // Stop Timer
+            const stopTimer = () => {
+                clearInterval(timerInterval);
+                timerInterval = null;
+            };
+
+            // Reset Game State
+            const resetGame = () => {
+                stopTimer();
+                seconds = 0;
+                moves = 0;
+                matchedPairs = 0;
+                flippedCards = [];
+                lockBoard = false;
+                gameStarted = false;
+                timerDisplay.textContent = '00:00';
+                movesCounter.textContent = '0';
+                gameBoard.innerHTML = '';
+            };
+
+            // Create and Set Up the Game Board
+            const setupGame = (category) => {
+                resetGame();
+                currentCategory = category;
+                const items = categories[category];
+                totalPairs = items.length;
+                const cardItems = shuffle([...items, ...items]);
+
+                cardItems.forEach(item => {
+                    const cardElement = createCard(item);
+                    gameBoard.appendChild(cardElement);
+                });
+            };
+
+            // Create a single card element
+            const createCard = (item) => {
+                const card = document.createElement('div');
+                card.className = 'card aspect-square perspective';
+                card.dataset.item = item;
+
+                card.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-front bg-indigo-500 shadow-md flex items-center justify-center text-3xl sm:text-4xl text-white font-bold">?</div>
+                        <div class="card-back bg-gray-200 shadow-inner text-3xl sm:text-5xl">${item}</div>
+                    </div>
+                `;
+                card.addEventListener('click', handleCardClick);
+                return card;
+            };
+
+            // Main game logic when a card is clicked
+            function handleCardClick() {
+                if (lockBoard || this.classList.contains('flipped') || this.classList.contains('matched')) return;
+
+                startTimer();
+                this.classList.add('flipped');
+                flippedCards.push(this);
+
+                if (flippedCards.length === 2) {
+                    lockBoard = true;
+                    incrementMoves();
+                    checkForMatch();
+                }
+            }
+
+            // Check if the two flipped cards match
+            const checkForMatch = () => {
+                const [card1, card2] = flippedCards;
+                const isMatch = card1.dataset.item === card2.dataset.item;
+                isMatch ? disableMatchedCards() : unflipCards();
+            };
+
+            // If cards match, mark them as matched
+            const disableMatchedCards = () => {
+                flippedCards.forEach(card => card.classList.add('matched'));
+                matchedPairs++;
+                resetBoardState();
+                if (matchedPairs === totalPairs) checkWinCondition();
+            };
+
+            // If cards don't match, flip them back
+            const unflipCards = () => {
+                setTimeout(() => {
+                    flippedCards.forEach(card => card.classList.remove('flipped'));
+                    resetBoardState();
+                }, 1000);
+            };
+            
+            // Reset flipped cards array and unlock board
+            const resetBoardState = () => {
+                flippedCards = [];
+                lockBoard = false;
+            };
+            
+            // Increment and display moves
+            const incrementMoves = () => {
+                moves++;
+                movesCounter.textContent = moves;
+            };
+
+            // Check if all pairs are matched
+            const checkWinCondition = () => {
+                stopTimer();
+                setTimeout(() => {
+                    finalTime.textContent = timerDisplay.textContent;
+                    finalMoves.textContent = moves;
+                    winModal.classList.remove('hidden');
+                    // Trigger animation
+                    setTimeout(() => {
+                        winModalContent.classList.remove('scale-95', 'opacity-0');
+                    }, 50);
+                }, 500);
+            };
+            
+            // Hide the modal
+            const hideWinModal = () => {
+                 winModalContent.classList.add('scale-95', 'opacity-0');
+                 setTimeout(() => {
+                     winModal.classList.add('hidden');
+                 }, 300);
+            };
+
+            // --- Event Listeners ---
+            categorySelection.addEventListener('click', (e) => {
+                if (e.target.matches('.category-btn')) {
+                    const category = e.target.dataset.category;
+                    if (category !== currentCategory) {
+                        // Update active button style
+                        document.querySelector('.category-btn.active').classList.remove('active');
+                        e.target.classList.add('active');
+                        setupGame(category);
+                    }
+                }
+            });
+
+            restartBtn.addEventListener('click', () => setupGame(currentCategory));
+            
+            playAgainBtn.addEventListener('click', () => {
+                hideWinModal();
+                setupGame(currentCategory);
+            });
+
+            // Handle loading screen
+            window.addEventListener('load', () => {
+                setTimeout(() => {
+                    loadingScreen.classList.add('opacity-0', 'pointer-events-none');
+                    gameContainer.classList.remove('hidden');
+                    // Initial game setup with default category
+                    setupGame(currentCategory); 
+                }, 1000); // Simulate a short loading time
+            });
+        });
+    </script>
+</body>
+</html>
+
